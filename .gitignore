@@ -1,0 +1,16 @@
+# Build outputs
+build/
+SerpentASM.exe
+highscore.dat
+debug_log.txt
+logs/
+
+# Development environments
+.vs/
+.idea/
+.gemini/
+*.suo
+*.user
+*.pdb
+*.ilk
+*.obj
