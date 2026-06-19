@@ -42,6 +42,7 @@ MemCopy:
     push rdi
     push rsi
     
+    cld                     ; Clear direction flag to ensure forward copy
     mov rdi, rcx            ; Destination
     mov rsi, rdx            ; Source
     mov rcx, r8             ; Length
@@ -81,6 +82,7 @@ MemCopy:
 MemSet:
     push rdi
     
+    cld                     ; Clear direction flag
     mov rdi, rcx            ; Destination
     mov al, dl              ; Value
     mov rcx, r8             ; Length

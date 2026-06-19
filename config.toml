@@ -1,0 +1,37 @@
+# SerpentASM Configuration Settings
+# Dynamically serialized and deserialized by the game engine.
+
+# The name of the application displayed on the Main Menu and window title bar.
+name = "Serpent Rebooted"
+
+# The current project/game version.
+version = "1.0.0"
+
+[game]
+# Enable wrap-around (infinite window borders)
+# true = wrap around screen, false = hit wall game over
+wrap_screen = false
+
+# Enable game sound effects (music, ingestion chime, steering click, death audio)
+# true = enable sound effects, false = silent execution
+enable_sound = true
+
+# Initial difficulty level of the game.
+# Options: "easy", "medium", "hard"
+difficulty = "medium"
+
+# Persistent High Score recorded in the game sessions.
+high_score = 0
+
+[logging]
+# Enable diagnostic file logging to document startup checkpoints and events.
+enable_logging = true
+
+# Folder to store generated log files (relative path from root).
+# Will be created dynamically if it does not exist.
+log_folder = "logs"
+
+[theme]
+# Visual theme color scheme to apply to gameplay grids, scoreboard, and modals.
+# Options: "dark" (sleek dark mode), "light" (clean light mode), "system" or "auto" (extracts Windows preference)
+theme = "system"

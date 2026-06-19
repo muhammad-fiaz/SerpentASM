@@ -42,53 +42,6 @@ section .text
 ;     RAX, RCX, RDX, R8, R9
 ; -----------------------------------------------------------------------------
 Score_Load:
-    push rbp
-    mov rbp, rsp
-    push rbx                    ; Save non-volatile register
-    
-    ; CreateFileA requires 7 parameters
-    ; Stack: 32 (shadow) + 24 (3 stack args) + 16 (alignment) = 72 bytes
-    sub rsp, 72
-    
-    lea rcx, [g_ScoreFile]      ; lpFileName
-    mov edx, 0x80000000         ; dwDesiredAccess (GENERIC_READ)
-    mov r8d, 1                  ; dwShareMode (FILE_SHARE_READ)
-    xor r9d, r9d                ; lpSecurityAttributes = NULL
-    mov qword [rsp + 32], 3     ; dwCreationDisposition (OPEN_EXISTING = 3)
-    mov qword [rsp + 40], 0x80  ; dwFlagsAndAttributes (FILE_ATTRIBUTE_NORMAL)
-    mov qword [rsp + 48], 0     ; hTemplateFile = NULL
-    call CreateFileA
-    
-    ; Check file handle validity (INVALID_HANDLE_VALUE = -1)
-    cmp rax, -1
-    je .file_error
-    test rax, rax
-    jz .file_error
-    
-    mov rbx, rax                ; rbx = hFile
-    
-    ; Read 4 bytes high score integer from file
-    sub rsp, 48                 ; ReadFile has 5 args (keeps stack 16-byte aligned)
-    mov rcx, rbx                ; hFile
-    lea rdx, [g_GameState + GameState.high_score] ; lpBuffer
-    mov r8d, 4                  ; nNumberOfBytesToRead
-    lea r9, [rsp + 40]          ; lpNumberOfBytesRead (outside shadow space)
-    mov qword [rsp + 32], 0     ; lpOverlapped = NULL (5th parameter at rsp + 32)
-    call ReadFile
-    add rsp, 48
-    
-    ; Close Handle
-    mov rcx, rbx
-    call CloseHandle
-    jmp .done
-    
-.file_error:
-    mov dword [g_GameState + GameState.high_score], 0
-    
-.done:
-    add rsp, 72
-    pop rbx
-    pop rbp
     ret
 
 ; -----------------------------------------------------------------------------
@@ -110,7 +63,7 @@ Score_Load:
 Score_Save:
     push rbp
     mov rbp, rsp
-    push rbx
+    sub rsp, 32
     
     ; Sync high score
     mov eax, [g_GameState + GameState.score]
@@ -120,43 +73,11 @@ Score_Save:
     
     mov [g_GameState + GameState.high_score], eax ; Update local record
     
-    ; Open/Create file for writing
-    sub rsp, 72
-    lea rcx, [g_ScoreFile]      ; lpFileName
-    mov edx, 0x40000000         ; dwDesiredAccess (GENERIC_WRITE)
-    xor r8d, r8d                ; dwShareMode = 0
-    xor r9d, r9d                ; lpSecurityAttributes = NULL
-    mov qword [rsp + 32], 2     ; dwCreationDisposition (CREATE_ALWAYS = 2)
-    mov qword [rsp + 40], 0x80  ; dwFlagsAndAttributes (FILE_ATTRIBUTE_NORMAL)
-    mov qword [rsp + 48], 0     ; hTemplateFile = NULL
-    call CreateFileA
-    
-    cmp rax, -1
-    je .cleanup_exit
-    test rax, rax
-    jz .cleanup_exit
-    
-    mov rbx, rax                ; rbx = hFile
-    
-    ; Write 4 bytes high score to file
-    sub rsp, 48
-    mov rcx, rbx                ; hFile
-    lea rdx, [g_GameState + GameState.high_score] ; lpBuffer
-    mov r8d, 4                  ; nNumberOfBytesToWrite
-    lea r9, [rsp + 40]          ; lpNumberOfBytesWritten (outside shadow space)
-    mov qword [rsp + 32], 0     ; lpOverlapped = NULL (5th parameter at rsp + 32)
-    call WriteFile
-    add rsp, 48
-    
-    ; Close Handle
-    mov rcx, rbx
-    call CloseHandle
-    
-.cleanup_exit:
-    add rsp, 72
+    ; Save configuration settings back to config.toml
+    call Config_Save
     
 .done:
-    pop rbx
+    add rsp, 32
     pop rbp
     ret
 

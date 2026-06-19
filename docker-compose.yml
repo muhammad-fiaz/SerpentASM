@@ -1,0 +1,42 @@
+# =============================================================================
+# File: docker-compose.yml
+# Project: SerpentASM
+# Description:
+#     Docker Compose configuration for building and running SerpentASM.
+#     Automatically mounts the X11 socket (Linux) for display forwarding.
+#
+# Usage:
+#   Build:  docker compose build
+#   Run:    docker compose up
+#   Stop:   docker compose down
+#
+# NOTE: On Windows, set DISPLAY=host.docker.internal:0 in a .env file
+#       and install VcXsrv or use WSLg for display forwarding.
+# =============================================================================
+
+services:
+  serpentasm:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
+    image: serpentasm:latest
+    container_name: serpentasm_game
+
+    # Pass the host display variable for X11 forwarding (Linux / WSLg)
+    environment:
+      - DISPLAY=${DISPLAY:-:0}
+      - WINEDEBUG=-all
+      - WINEPREFIX=/home/serpentuser/.wine
+
+    # Mount X11 Unix socket for display forwarding on Linux
+    volumes:
+      - /tmp/.X11-unix:/tmp/.X11-unix:ro
+
+    # Allow access to the X11 display (run `xhost +local:docker` on the host first)
+    network_mode: host
+
+    # Clean up container after the game exits
+    stdin_open: true
+    tty: true
+    restart: "no"

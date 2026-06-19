@@ -1,0 +1,7 @@
+// =============================================================================
+// File: resources.rc
+// Description: Windows resource definition script for SerpentASM.
+// =============================================================================
+
+// Application Icon (IDI_ICON = 1)
+1 ICON "assets/icon.ico"

@@ -153,6 +153,10 @@ Collision_CheckFood:
     mov dword [g_FoodState + FoodState.is_active], 0
     mov dword [g_SnakeState + SnakeState.grow_pending], 1
     
+    ; Play eating sound (MCI mp3)
+    lea rcx, [g_MciPlayFood]
+    call Play_MCI_Command
+    
     ; Add score
     call Score_Add
     

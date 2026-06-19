@@ -7,19 +7,92 @@ on:
     branches: [ main ]
 
 jobs:
-  build:
+  # =============================================================================
+  # Primary Build: Windows (Native — Official Platform)
+  # =============================================================================
+  build-windows:
+    name: "Build (Windows — Primary)"
+    runs-on: windows-latest
+
+    steps:
+    - name: Checkout Code
+      uses: actions/checkout@v4
+
+    - name: Install NASM
+      run: |
+        choco install nasm -y
+        echo "C:\Program Files\NASM" >> $env:GITHUB_PATH
+
+    - name: Install MinGW-w64 (via MSYS2)
+      uses: msys2/setup-msys2@v2
+      with:
+        msystem: MINGW64
+        update: true
+        install: >-
+          mingw-w64-x86_64-gcc
+          mingw-w64-x86_64-binutils
+
+    - name: Build (Windows Release)
+      shell: cmd
+      run: |
+        set "PATH=C:\Program Files\NASM;C:\msys64\mingw64\bin;%PATH%"
+        scripts\build.bat
+
+    - name: Upload Windows Executable
+      uses: actions/upload-artifact@v4
+      with:
+        name: SerpentASM-Windows-x64-Release
+        path: SerpentASM.exe
+
+  # =============================================================================
+  # Optional Build: Linux Cross-Compile (Run via Wine — Not a native target)
+  # =============================================================================
+  build-linux-crosscompile:
+    name: "Build (Linux Cross-Compile — Optional)"
     runs-on: ubuntu-latest
 
     steps:
     - name: Checkout Code
-      uses: actions/checkout@v5
+      uses: actions/checkout@v4
 
-    - name: Install Dependencies
+    - name: Install Dependencies (NASM + MinGW-w64 cross-compiler)
       run: |
         sudo apt-get update
-        sudo apt-get install -y nasm gcc-mingw-w64-x86-64
+        sudo apt-get install -y nasm gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64
 
-    - name: Build Project
+    - name: Build (Cross-Compile Windows .exe on Linux)
       run: |
         chmod +x scripts/build.sh
         ./scripts/build.sh
+
+    - name: Upload Linux Cross-Compiled Executable
+      uses: actions/upload-artifact@v4
+      with:
+        name: SerpentASM-Windows-x64-CrossCompiled-Linux
+        path: SerpentASM.exe
+
+  # =============================================================================
+  # Optional Build: macOS Cross-Compile (Run via Wine — Not a native target)
+  # =============================================================================
+  build-macos-crosscompile:
+    name: "Build (macOS Cross-Compile — Optional)"
+    runs-on: macos-latest
+
+    steps:
+    - name: Checkout Code
+      uses: actions/checkout@v4
+
+    - name: Install Dependencies (NASM + MinGW-w64 via Homebrew)
+      run: |
+        brew install nasm mingw-w64
+
+    - name: Build (Cross-Compile Windows .exe on macOS)
+      run: |
+        chmod +x scripts/build.sh
+        ./scripts/build.sh
+
+    - name: Upload macOS Cross-Compiled Executable
+      uses: actions/upload-artifact@v4
+      with:
+        name: SerpentASM-Windows-x64-CrossCompiled-macOS
+        path: SerpentASM.exe

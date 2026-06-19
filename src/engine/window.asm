@@ -38,6 +38,7 @@ extern GetStdHandle
 extern WriteConsoleA
 extern ExitProcess
 extern MessageBoxA
+extern DwmSetWindowAttribute
 
 section .text
 
@@ -74,9 +75,12 @@ Window_Create:
     ; [rsp + 48]  : WNDCLASSEXA (80 bytes)
     ; [rsp + 128] : Padding (16 bytes)
     
+    lea rcx, [g_LogW1]
+    call File_Log
+    
     ; 1. Register Window Class
     mov dword [rsp + 48 + WNDCLASSEXA.cbSize], 80
-    mov dword [rsp + 48 + WNDCLASSEXA.style], CS_HREDRAW | CS_VREDRAW | CS_OWNDC
+    mov dword [rsp + 48 + WNDCLASSEXA.style], CS_HREDRAW | CS_VREDRAW
     lea rax, [WndProc]
     mov [rsp + 48 + WNDCLASSEXA.lpfnWndProc], rax
     mov dword [rsp + 48 + WNDCLASSEXA.cbClsExtra], 0
@@ -84,10 +88,19 @@ Window_Create:
     mov rax, [g_WindowState + WindowState.hinstance]
     mov [rsp + 48 + WNDCLASSEXA.hInstance], rax
     
-    ; Load OEM Application Icon
+    ; Load Custom Application Icon (resource ID 1)
+    mov rcx, [g_WindowState + WindowState.hinstance]
+    mov rdx, 1                  ; IDI_ICON = 1
+    call LoadIconA
+    test rax, rax
+    jnz .icon_loaded
+    
+    ; Fallback: Load OEM Application Icon
     xor rcx, rcx                ; NULL for default
     mov rdx, 32512              ; IDI_APPLICATION
     call LoadIconA
+    
+.icon_loaded:
     mov [rsp + 48 + WNDCLASSEXA.hIcon], rax
     mov [rsp + 48 + WNDCLASSEXA.hIconSm], rax
     
@@ -102,10 +115,16 @@ Window_Create:
     lea rax, [g_ClassName]
     mov [rsp + 48 + WNDCLASSEXA.lpszClassName], rax
     
+    lea rcx, [g_LogW2]
+    call File_Log
+    
     lea rcx, [rsp + 48]         ; lpWndClassEx
     call RegisterClassExA
     test ax, ax
     jz .register_failed
+    
+    lea rcx, [g_LogW3]
+    call File_Log
     
     ; 2. Calculate Window Dimensions from Target Client Area (800x640)
     mov dword [rsp + 32 + RECT.left], 0
@@ -118,13 +137,8 @@ Window_Create:
     xor r8d, r8d                ; bMenu = FALSE
     call AdjustWindowRect
     
-    ; Width = right - left
-    mov r10d, [rsp + 32 + RECT.right]
-    sub r10d, [rsp + 32 + RECT.left]
-    
-    ; Height = bottom - top
-    mov r11d, [rsp + 32 + RECT.bottom]
-    sub r11d, [rsp + 32 + RECT.top]
+    lea rcx, [g_LogW4]
+    call File_Log
     
     ; 3. Create Window
     ; Prepare stack for 12-argument CreateWindowExA call
@@ -134,58 +148,161 @@ Window_Create:
     mov rax, 0x80000000         ; CW_USEDEFAULT
     mov [rsp + 32], rax         ; X
     mov [rsp + 40], rax         ; Y
-    movsxd rax, r10d
+    
+    ; Width = RECT.right - RECT.left (originally RECT was at rsp+32, now at rsp+128)
+    mov eax, [rsp + 128 + RECT.right]
+    sub eax, [rsp + 128 + RECT.left]
+    movsxd rax, eax
     mov [rsp + 48], rax         ; nWidth
-    movsxd rax, r11d
+    
+    ; Height = RECT.bottom - RECT.top
+    mov eax, [rsp + 128 + RECT.bottom]
+    sub eax, [rsp + 128 + RECT.top]
+    movsxd rax, eax
     mov [rsp + 56], rax         ; nHeight
+    
     mov qword [rsp + 64], 0     ; hWndParent (NULL)
     mov qword [rsp + 72], 0     ; hMenu (NULL)
     mov rax, [g_WindowState + WindowState.hinstance]
     mov [rsp + 80], rax         ; hInstance
     mov qword [rsp + 88], 0     ; lpParam (NULL)
     
+    ; Construct dynamic window title: "GameName - vVersion"
+    push r9
+    push r8
+    push rdx
+    push rcx
+    sub rsp, 32                 ; 32 bytes shadow space for sprintf
+    lea rcx, [g_WindowTitleBuffer]
+    lea rdx, [g_TitleFormat]
+    lea r8, [g_ConfigGameName]
+    lea r9, [g_ConfigVersion]
+    call sprintf
+    add rsp, 32                 ; Restore shadow space
+    pop rcx
+    pop rdx
+    pop r8
+    pop r9
+    
     ; Register parameters
     xor ecx, ecx                ; dwExStyle
     lea rdx, [g_ClassName]      ; lpClassName
-    lea r8, [g_WindowTitle]     ; lpWindowName
+    lea r8, [g_WindowTitleBuffer] ; lpWindowName
     mov r9d, WS_OVERLAPPEDWINDOW | WS_VISIBLE ; dwStyle
     
     call CreateWindowExA
     add rsp, 96                ; Restore CreateWindowEx stack space
     
+    mov [g_WindowState + WindowState.hwnd], rax
+    
+    mov [rsp + 32], rax
+    lea rcx, [g_LogW5]
+    call File_Log
+    mov rax, [rsp + 32]
+    
     test rax, rax
     jz .create_failed
     
-    mov [g_WindowState + WindowState.hwnd], rax
+    ; Update Title Bar Theme
+    call Window_UpdateTitleBarTheme
     
     ; Show & Update
-    mov rcx, rax                ; hWnd
+    mov rcx, [g_WindowState + WindowState.hwnd] ; hWnd
     mov edx, SW_SHOWDEFAULT     ; nCmdShow
     call ShowWindow
     
     mov rcx, [g_WindowState + WindowState.hwnd]
     call UpdateWindow
     
+    lea rcx, [g_LogW6]
+    call File_Log
+    
     mov rax, [g_WindowState + WindowState.hwnd]
     jmp .done
     
 .register_failed:
+    call GetLastError
+    mov ecx, eax
+    lea rdx, [g_ScoreBuffer]
+    call IntToString
+    
+    lea rcx, [g_LogRegFail]
+    call File_Log
+    lea rcx, [g_ScoreBuffer]
+    call File_Log
+    lea rcx, [g_LogCrlf]
+    call File_Log
+
     lea rcx, [g_ErrWinClass]
     jmp .error_msg
     
 .create_failed:
+    call GetLastError
+    mov ecx, eax
+    lea rdx, [g_ScoreBuffer]
+    call IntToString
+    
+    lea rcx, [g_LogCreateFail]
+    call File_Log
+    lea rcx, [g_ScoreBuffer]
+    call File_Log
+    lea rcx, [g_LogCrlf]
+    call File_Log
+
     lea rcx, [g_ErrWinCreate]
     
 .error_msg:
     ; Visual fatal error prompt
-    sub rsp, 40
+    sub rsp, 32
     mov rdx, rcx                ; lpText (2nd parameter)
     xor rcx, rcx                ; hWnd = NULL (1st parameter)
     lea r8, [g_ErrTitle]        ; lpCaption (3rd parameter)
     mov r9d, 0x00000010         ; uType = MB_ICONERROR | MB_OK (4th parameter)
     call MessageBoxA
-    add rsp, 40
+    add rsp, 32
     xor rax, rax
+    
+.done:
+    mov rsp, rbp
+    pop rbp
+    ret
+
+; -----------------------------------------------------------------------------
+; Procedure:
+;     Window_UpdateTitleBarTheme
+;
+; Description:
+;     Applies the dark or light window title bar style to match the theme.
+; -----------------------------------------------------------------------------
+Window_UpdateTitleBarTheme:
+    push rbp
+    mov rbp, rsp
+    sub rsp, 48                 ; 32 (shadow) + 8 (value) + 8 (alignment) = 48 bytes
+    
+    mov rcx, [g_WindowState + WindowState.hwnd]
+    test rcx, rcx
+    jz .done
+    
+    ; Check if dark theme is active
+    ; If g_ColorBg == 0x00121212, it's dark theme
+    mov eax, [g_ColorBg]
+    cmp eax, 0x00121212
+    je .set_dark
+    
+    ; Light theme
+    mov dword [rsp + 32], 0     ; value = FALSE (0)
+    jmp .apply
+    
+.set_dark:
+    mov dword [rsp + 32], 1     ; value = TRUE (1)
+    
+.apply:
+    ; DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &value, sizeof(value))
+    ; rcx is already hwnd
+    mov rdx, 20                 ; DWMWA_USE_IMMERSIVE_DARK_MODE (20)
+    lea r8, [rsp + 32]          ; &value
+    mov r9d, 4                  ; sizeof(DWORD)
+    call DwmSetWindowAttribute
     
 .done:
     mov rsp, rbp
@@ -273,11 +390,13 @@ WndProc:
     push rbx                    ; Save non-volatiles
     push rdi
     push rsi
-    sub rsp, 32                 ; Align stack (3 pushes = 24 bytes, 24 + 32 = 56, 56 + 8 ret = 64 == 16-byte aligned)
+    push r12
+    sub rsp, 40                 ; Align stack (4 pushes = 32 bytes, 32 + 40 = 72, 72 + 8 ret = 80 == 16-byte aligned)
     
     mov rbx, rcx                ; rbx = hWnd
     mov rdi, rdx                ; rdi = uMsg
     mov rsi, r8                 ; rsi = wParam
+    mov r12, r9                 ; r12 = lParam
     
     cmp edx, WM_DESTROY
     je .on_destroy
@@ -289,12 +408,20 @@ WndProc:
     je .on_keyup
     cmp edx, WM_PAINT
     je .on_paint
+    cmp edx, 0x0014             ; WM_ERASEBKGND
+    je .on_erasebkgnd
+    cmp edx, WM_MOUSEMOVE       ; 0x0200 - track cursor position
+    je .on_mousemove
+    cmp edx, WM_LBUTTONDOWN     ; 0x0201 - left button click
+    je .on_lbuttondown
+    cmp edx, 0x03B9             ; MM_MCINOTIFY
+    je .on_mci_notify
     
     ; Pass unhandled messages to default window procedure
     mov rcx, rbx
     mov rdx, rdi
     mov r8, rsi
-    ; r9 is already lParam
+    mov r9, r12
     call DefWindowProcA
     jmp .proc_done
 
@@ -340,10 +467,78 @@ WndProc:
     xor ecx, ecx
     call PostQuitMessage
     xor eax, eax
+    jmp .proc_done
+
+.on_erasebkgnd:
+    mov eax, 1
+    jmp .proc_done
+
+; ---------------------------------------------------------------------------
+; WM_MOUSEMOVE — track mouse cursor inside the client area.
+;   lParam (r12): low 16 bits = clientX, high 16 bits = clientY
+;   Both stored as signed DWORD so negative values read correctly.
+; ---------------------------------------------------------------------------
+.on_mousemove:
+    ; Extract X = LOWORD(lParam)
+    movsx eax, r12w             ; sign-extend low 16 bits → EAX = clientX
+    mov [g_MouseX], eax
+    ; Extract Y = HIWORD(lParam)  →  lParam >> 16
+    mov rax, r12
+    sar rax, 16
+    movsx eax, ax
+    mov [g_MouseY], eax
+    xor eax, eax
+    jmp .proc_done
+
+; ---------------------------------------------------------------------------
+; WM_LBUTTONDOWN — record a left-click at the current cursor position.
+; ---------------------------------------------------------------------------
+.on_lbuttondown:
+    ; Update position (same as WM_MOUSEMOVE)
+    movsx eax, r12w
+    mov [g_MouseX], eax
+    mov rax, r12
+    sar rax, 16
+    movsx eax, ax
+    mov [g_MouseY], eax
+    ; Set click flag — game loop will consume and clear it
+    mov dword [g_MouseClicked], 1
+    xor eax, eax
+    jmp .proc_done
+
+.on_mci_notify:
+    cmp rsi, 1                  ; MCI_NOTIFY_SUCCESSFUL = 1
+    jne .mci_done
+
+    ; BGM finished - loop it regardless of current screen
+    ; (menu, playing, paused, about, settings all keep music going)
+    cmp dword [g_ConfigEnableSound], 0
+    jz .mci_done
+
+    lea rcx, [g_MciPlayBgm]
+    call Play_MCI_Command
+
+.mci_done:
+    xor eax, eax
+    jmp .proc_done
 
 .proc_done:
-    add rsp, 32                 ; Restore aligned stack frame
+    add rsp, 40                 ; Restore aligned stack frame
+    pop r12
     pop rsi
     pop rdi
     pop rbx
     ret
+
+section .data
+    g_TitleFormat: db "%s - v%s", 0
+    g_LogW1:   db "Window_Create: Start", 13, 10, 0
+    g_LogW2:   db "Window_Create: Before RegisterClassExA", 13, 10, 0
+    g_LogW3:   db "Window_Create: RegisterClassExA done", 13, 10, 0
+    g_LogW4:   db "Window_Create: Before CreateWindowExA", 13, 10, 0
+    g_LogW5:   db "Window_Create: CreateWindowExA done", 13, 10, 0
+    g_LogW6:   db "Window_Create: Window_Create fully done", 13, 10, 0
+    g_LogWpNc: db "WndProc: Received WM_NCCREATE", 13, 10, 0
+    g_LogWpCr: db "WndProc: Received WM_CREATE", 13, 10, 0
+    g_LogWpDef: db "WndProc: calling DefWindowProcA", 13, 10, 0
+    g_LogWpDefDone: db "WndProc: DefWindowProcA done", 13, 10, 0
