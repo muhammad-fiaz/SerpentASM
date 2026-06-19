@@ -12,9 +12,25 @@
 [![Version](https://img.shields.io/badge/version-1.0.0-informational.svg)](#)
 [![Docker](https://img.shields.io/badge/docker-optional-2496ED?logo=docker&logoColor=white)](#docker-support-optional)
 
-SerpentASM is a GUI Snake game written in x86-64 assembly (NASM syntax) for **Windows**. It uses native Win32 APIs and GDI double-buffered graphics, showcasing direct hardware interaction, a custom PRNG, and precise 16-byte stack alignment throughout.
 
 </div>
+
+
+SerpentASM is a GUI Snake game written in x86-64 assembly (NASM syntax) for **Windows**. It uses native Win32 APIs and GDI double-buffered graphics, showcasing direct hardware interaction, a custom PRNG, and precise 16-byte stack alignment throughout.
+
+
+
+## Screenshots
+
+
+| Main Menu | Gameplay |
+|-----------|----------|
+| <img src="https://github.com/user-attachments/assets/67204a80-f551-4565-8906-09f4cf6575ba" alt="Main Menu" width="400"> | <img src="https://github.com/user-attachments/assets/2372b5a8-9602-4052-8f82-5aa6cf92d694" alt="Gameplay" width="400"> |
+
+| Game Over | Settings |
+|----------|-----------|
+| <img src="https://github.com/user-attachments/assets/cba05058-d3a1-40db-b8f8-c5ea9a57b021" alt="Settings" width="400"> | <img src="https://github.com/user-attachments/assets/aa406e1a-ba58-49dc-863d-2fb0996e3d05" alt="Game Over" width="400"> |
+
 
 ---
 
