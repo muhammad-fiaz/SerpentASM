@@ -35,11 +35,31 @@ else
     exit 1
 fi
 
+# Detect windres
+WINDRES=""
+if command -v x86_64-w64-mingw32-windres &> /dev/null; then
+    WINDRES="x86_64-w64-mingw32-windres"
+elif command -v windres &> /dev/null; then
+    WINDRES="windres"
+fi
+
+RES_OBJ=""
+if [ -n "$WINDRES" ]; then
+    echo "[SerpentASM] Compiling resources using $WINDRES..."
+    if $WINDRES "$ROOT_DIR/src/resources.rc" -O coff -o "$ROOT_DIR/build/resources.obj"; then
+        RES_OBJ="$ROOT_DIR/build/resources.obj"
+    else
+        echo "[SerpentASM] Warning: Resource compilation failed. Building without custom icon..."
+    fi
+else
+    echo "[SerpentASM] Warning: windres not found. Building without custom icon..."
+fi
+
 echo "[SerpentASM] Assembling src/main.asm..."
 nasm -f win64 $DEBUG_ARG "$ROOT_DIR/src/main.asm" -o "$ROOT_DIR/build/main.obj"
 
 echo "[SerpentASM] Linking build/main.obj using $CC..."
-$CC "$ROOT_DIR/build/main.obj" -o "$ROOT_DIR/SerpentASM.exe" -lkernel32 -luser32 -lgdi32
+$CC "$ROOT_DIR/build/main.obj" $RES_OBJ -o "$ROOT_DIR/SerpentASM.exe" -lkernel32 -luser32 -lgdi32 -lwinmm -ladvapi32 -ldwmapi
 
 echo "[SerpentASM] Build successful: SerpentASM.exe"
 if [ "$CC" = "x86_64-w64-mingw32-gcc" ]; then

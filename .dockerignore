@@ -1,0 +1,33 @@
+# =============================================================================
+# .dockerignore — SerpentASM
+# Excludes files from the Docker build context to keep images lean and fast.
+# =============================================================================
+
+# Git history (not needed in build)
+.git
+.gitignore
+.github
+
+# Pre-built artifacts (the Dockerfile builds fresh)
+SerpentASM.exe
+build/
+
+# Runtime logs (should not be baked into the image)
+logs/
+
+# OS-generated files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Editor / IDE folders
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Test files
+test_*.asm
+
+# Node / npm (not used, safety exclusion)
+node_modules/

@@ -130,11 +130,11 @@ Renderer_Init:
     call ReleaseDC
     
     ; Create Solid Brushes
-    mov ecx, COLOR_BG
+    mov ecx, [g_ColorBg]
     call CreateSolidBrush
     mov [g_hBrushBg], rax
     
-    mov ecx, COLOR_GRID
+    mov ecx, [g_ColorGrid]
     call CreateSolidBrush
     mov [g_hBrushGrid], rax
     
@@ -231,7 +231,60 @@ Renderer_Init:
 .err_selectobject:
     lea rcx, [g_ErrSelect]
     jmp Show_GDI_Error
-    
+
+; -----------------------------------------------------------------------------
+; Procedure:
+;     Renderer_RebuildThemeBrushes
+;
+; Description:
+;     Deletes the background and grid GDI brushes then recreates them from the
+;     current g_ColorBg / g_ColorGrid color globals. Call this after
+;     Theme_Init to apply a runtime theme change without restarting.
+;
+; Parameters:
+;     None
+;
+; Returns:
+;     None
+;
+; Clobbers:
+;     RAX, RCX
+; -----------------------------------------------------------------------------
+Renderer_RebuildThemeBrushes:
+    push rbp
+    mov rbp, rsp
+    sub rsp, 32                 ; Shadow space (1 push = 8, +32 = 40+8 ret=48, 48%16=0 ✓)
+
+    ; Delete old background brush (if non-null)
+    mov rcx, [g_hBrushBg]
+    test rcx, rcx
+    jz .rebuild_grid
+    call DeleteObject
+    mov qword [g_hBrushBg], 0
+
+.rebuild_grid:
+    ; Delete old grid brush
+    mov rcx, [g_hBrushGrid]
+    test rcx, rcx
+    jz .create_new
+    call DeleteObject
+    mov qword [g_hBrushGrid], 0
+
+.create_new:
+    ; Create fresh brushes from current color globals
+    mov ecx, [g_ColorBg]
+    call CreateSolidBrush
+    mov [g_hBrushBg], rax
+
+    mov ecx, [g_ColorGrid]
+    call CreateSolidBrush
+    mov [g_hBrushGrid], rax
+
+    mov rsp, rbp
+    pop rbp
+    ret
+
+
 ; -----------------------------------------------------------------------------
 ; Procedure:
 ;     Renderer_Clear
@@ -294,7 +347,7 @@ Renderer_DrawGrid:
     ; Create pen for grid
     xor ecx, ecx                ; PS_SOLID (0)
     mov edx, 1                  ; width
-    mov r8d, COLOR_GRID         ; color
+    mov r8d, [g_ColorGrid]      ; color
     call CreatePen
     mov rbx, rax                ; rbx = hPenGrid
     
@@ -580,12 +633,12 @@ Renderer_Shutdown:
     ret
 
 Show_GDI_Error:
-    sub rsp, 40
+    sub rsp, 32
     mov rdx, rcx                ; lpText
     xor rcx, rcx                ; hWnd = NULL
     lea r8, [g_ErrTitle]        ; lpCaption
     mov r9d, 0x00000010         ; uType = MB_ICONERROR | MB_OK
     call MessageBoxA
-    add rsp, 40
+    add rsp, 32
     mov ecx, 1
     call ExitProcess

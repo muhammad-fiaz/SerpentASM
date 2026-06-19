@@ -109,7 +109,19 @@ Snake_ChangeDirection:
     jmp .accept
     
 .accept:
+    mov eax, [g_SnakeState + SnakeState.pending_direction]
+    cmp eax, ecx
+    je .no_sound
+    
     mov [g_SnakeState + SnakeState.pending_direction], ecx
+    
+    ; Play turn sound
+    push rcx
+    lea rcx, [g_MciPlayMove]
+    call Play_MCI_Command
+    pop rcx
+    
+.no_sound:
 .reject:
     ret
 
@@ -170,20 +182,53 @@ Snake_Move:
     je .move_down
     cmp eax, DIR_LEFT
     je .move_left
-    jmp .after_move
+    jmp .wrap_check
     
 .move_up:
     dec r9d
-    jmp .after_move
+    jmp .wrap_check
 .move_right:
     inc r8d
-    jmp .after_move
+    jmp .wrap_check
 .move_down:
     inc r9d
-    jmp .after_move
+    jmp .wrap_check
 .move_left:
     dec r8d
     
+.wrap_check:
+    ; Check if wrap screen is enabled
+    mov eax, [g_ConfigWrapScreen]
+    test eax, eax
+    jz .after_move              ; If 0, do not wrap
+    
+    ; Wrap X (r8d)
+    cmp r8d, 0
+    jl .wrap_x_neg
+    cmp r8d, GRID_COLS
+    jge .wrap_x_pos
+    jmp .wrap_y
+    
+.wrap_x_neg:
+    mov r8d, GRID_COLS - 1
+    jmp .wrap_y
+.wrap_x_pos:
+    xor r8d, r8d
+    
+.wrap_y:
+    ; Wrap Y (r9d)
+    cmp r9d, 0
+    jl .wrap_y_neg
+    cmp r9d, GRID_ROWS
+    jge .wrap_y_pos
+    jmp .after_move
+    
+.wrap_y_neg:
+    mov r9d, GRID_ROWS - 1
+    jmp .after_move
+.wrap_y_pos:
+    xor r9d, r9d
+
 .after_move:
     ; Write new head to body[0]
     mov [g_SnakeState + SnakeState.body + 0 * Point_size + Point.x], r8d

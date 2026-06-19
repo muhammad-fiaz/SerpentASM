@@ -191,56 +191,174 @@ UI_DrawTextCentered:
 ; Clobbers:
 ;     RAX, RCX, RDX, R8, R9, R10, R11
 ; -----------------------------------------------------------------------------
+; -----------------------------------------------------------------------------
+; Procedure:
+;     UI_DrawLogo
+;
+; Description:
+;     Draws the 96x96 game logo icon centered on the screen backbuffer.
+; -----------------------------------------------------------------------------
+UI_DrawLogo:
+    push rbp
+    mov rbp, rsp
+    sub rsp, 80                 ; 32 (shadow) + 40 (5 stack args) + 8 (alignment) = 80 bytes
+    
+    mov r9, [g_hLogoIcon]       ; hIcon
+    test r9, r9
+    jz .logo_done
+    
+    mov rcx, [g_RendererState + RendererState.hdc_back] ; hdc
+    mov edx, 352                ; x = (800 - 96) / 2
+    mov r8d, 40                 ; y
+    
+    mov qword [rsp + 32], 96    ; cxWidth = 96
+    mov qword [rsp + 40], 96    ; cyWidth = 96
+    mov qword [rsp + 48], 0     ; istepIfAniCur = 0
+    mov qword [rsp + 56], 0     ; hbrFlickerFreeDraw = NULL
+    mov qword [rsp + 64], 3     ; diFlags = DI_NORMAL (3)
+    call DrawIconEx
+    
+.logo_done:
+    mov rsp, rbp
+    pop rbp
+    ret
+
+; -----------------------------------------------------------------------------
+; Procedure:
+;     UI_DrawMenu
+;
+; Description:
+;     Draws the Main Menu screen overlay.
+; -----------------------------------------------------------------------------
 UI_DrawMenu:
     push rbp
     mov rbp, rsp
-    sub rsp, 32
-    
+    push rbx                    ; Save non-volatiles
+    push rdi
+    push rsi
+    ; Stack alignment: 4 pushes (rbp+rbx+rdi+rsi) = 32 bytes + 8 ret = 40 bytes
+    ; sub rsp must add to make total divisible by 16: 40 + 40 = 80 → 80%16 = 0 ✓
+    sub rsp, 40
+
     call Renderer_Clear
-    
-    ; Title
-    mov ecx, 150                ; Y
-    lea rdx, [g_StrTitle]
+
+    ; Draw Game Logo
+    call UI_DrawLogo
+
+    ; Title (Game Name loaded dynamically from config.toml)
+    mov ecx, 140                ; Y
+    lea rdx, [g_ConfigGameName]
     mov r8, [g_hFontTitle]
     mov r9d, COLOR_SNAKE_HEAD
     call UI_DrawTextCentered
-    
-    ; Start Prompt
-    mov ecx, 290                ; Y
-    lea rdx, [g_StrStartPrompt]
+
+    ; Version right below title
+    lea rdi, [g_HighScoreBuffer] ; Use high score buffer as temp workspace
+    mov rbx, rdi
+    mov byte [rdi], 'v'
+    inc rdi
+    lea rsi, [g_ConfigVersion]
+.copy_ver_menu:
+    lodsb
+    stosb
+    test al, al
+    jnz .copy_ver_menu
+
+    mov ecx, 192                ; Y
+    mov rdx, rbx                ; "v1.0.0"
     mov r8, [g_hFontNormal]
-    mov r9d, COLOR_TEXT
+    mov r9d, [g_ColorText]
     call UI_DrawTextCentered
-    
-    ; Difficulty Label (based on current difficulty state)
-    mov ecx, 350                ; Y
+
+    ; 0. Start Game
+    mov ecx, MENU_Y_START       ; Y = 235
+    lea rdx, [g_StrMenuStart]
+    mov r8, [g_hFontNormal]
+    mov r9d, [g_ColorText]
+    cmp dword [g_MenuSelection], 0
+    jne .draw_start
+    mov r9d, [g_ColorAccent]
+.draw_start:
+    call UI_DrawTextCentered
+
+    ; 1. Difficulty (cycles Easy/Medium/Hard inline on menu)
+    mov ecx, MENU_Y_DIFF        ; Y = 280
     mov eax, [g_GameState + GameState.difficulty]
     cmp eax, DIFF_EASY
-    je .easy
+    je .menu_diff_easy
     cmp eax, DIFF_MEDIUM
-    je .medium
-    
+    je .menu_diff_medium
     lea rdx, [g_StrHard]
-    jmp .draw_diff
-.easy:
+    jmp .menu_diff_color
+.menu_diff_easy:
     lea rdx, [g_StrEasy]
-    jmp .draw_diff
-.medium:
+    jmp .menu_diff_color
+.menu_diff_medium:
     lea rdx, [g_StrMedium]
-    
+.menu_diff_color:
+    mov r8, [g_hFontNormal]
+    mov r9d, [g_ColorText]
+    cmp dword [g_MenuSelection], 1
+    jne .draw_diff
+    mov r9d, [g_ColorAccent]
 .draw_diff:
-    mov r8, [g_hFontNormal]
-    mov r9d, COLOR_ACCENT
     call UI_DrawTextCentered
-    
-    ; Exit Prompt
-    mov ecx, 410                ; Y
-    lea rdx, [g_StrExitPrompt]
+
+    ; 2. Reset High Score
+    mov ecx, MENU_Y_RESET       ; Y = 325
+    lea rdx, [g_StrMenuResetScore]
     mov r8, [g_hFontNormal]
-    mov r9d, COLOR_TEXT
+    mov r9d, [g_ColorText]
+    cmp dword [g_MenuSelection], 2
+    jne .draw_reset
+    mov r9d, [g_ColorAccent]
+.draw_reset:
     call UI_DrawTextCentered
-    
-    mov rsp, rbp
+
+    ; 3. Settings
+    mov ecx, MENU_Y_SETTINGS    ; Y = 370
+    lea rdx, [g_StrMenuSettings]
+    mov r8, [g_hFontNormal]
+    mov r9d, [g_ColorText]
+    cmp dword [g_MenuSelection], 3
+    jne .draw_settings
+    mov r9d, [g_ColorAccent]
+.draw_settings:
+    call UI_DrawTextCentered
+
+    ; 4. About
+    mov ecx, MENU_Y_ABOUT       ; Y = 415
+    lea rdx, [g_StrMenuAbout]
+    mov r8, [g_hFontNormal]
+    mov r9d, [g_ColorText]
+    cmp dword [g_MenuSelection], 4
+    jne .draw_about
+    mov r9d, [g_ColorAccent]
+.draw_about:
+    call UI_DrawTextCentered
+
+    ; 5. Exit
+    mov ecx, MENU_Y_EXIT        ; Y = 460
+    lea rdx, [g_StrMenuExit]
+    mov r8, [g_hFontNormal]
+    mov r9d, [g_ColorText]
+    cmp dword [g_MenuSelection], 5
+    jne .draw_exit
+    mov r9d, [g_ColorAccent]
+.draw_exit:
+    call UI_DrawTextCentered
+
+    ; Help Prompt at the bottom
+    mov ecx, 535                ; Y
+    lea rdx, [g_StrMenuHelp]
+    mov r8, [g_hFontNormal]
+    mov r9d, [g_ColorText]
+    call UI_DrawTextCentered
+
+    add rsp, 40                 ; Match sub rsp, 40 above
+    pop rsi
+    pop rdi
+    pop rbx
     pop rbp
     ret
 
@@ -313,21 +431,21 @@ UI_DrawPaused:
     mov ecx, 190                ; Y
     lea rdx, [g_StrPaused]
     mov r8, [g_hFontTitle]
-    mov r9d, COLOR_ACCENT
+    mov r9d, [g_ColorAccent]
     call UI_DrawTextCentered
     
     ; Resume Prompt
     mov ecx, 270                ; Y
     lea rdx, [g_StrResumePrompt]
     mov r8, [g_hFontNormal]
-    mov r9d, COLOR_TEXT
+    mov r9d, [g_ColorText]
     call UI_DrawTextCentered
     
     ; Menu Return Prompt
     mov ecx, 330                ; Y
     lea rdx, [g_StrMenuPrompt]
     mov r8, [g_hFontNormal]
-    mov r9d, COLOR_TEXT
+    mov r9d, [g_ColorText]
     call UI_DrawTextCentered
     
     mov rsp, rbp
@@ -393,21 +511,21 @@ UI_DrawGameOver:
     mov ecx, 270                ; Y
     mov rdx, rbx                ; Full string
     mov r8, [g_hFontNormal]
-    mov r9d, COLOR_ACCENT
+    mov r9d, [g_ColorAccent]
     call UI_DrawTextCentered
     
     ; Restart Prompt
     mov ecx, 320                ; Y
     lea rdx, [g_StrRestartPrompt]
     mov r8, [g_hFontNormal]
-    mov r9d, COLOR_TEXT
+    mov r9d, [g_ColorText]
     call UI_DrawTextCentered
     
     ; Menu Return Prompt
     mov ecx, 370                ; Y
     lea rdx, [g_StrMenuPrompt]
     mov r8, [g_hFontNormal]
-    mov r9d, COLOR_TEXT
+    mov r9d, [g_ColorText]
     call UI_DrawTextCentered
     
     add rsp, 32
@@ -452,7 +570,7 @@ UI_DrawHUD:
     ; 1. Draw top divider line
     xor ecx, ecx                ; PS_SOLID
     mov edx, 1
-    mov r8d, COLOR_GRID
+    mov r8d, [g_ColorGrid]
     call CreatePen
     mov rbx, rax                ; rbx = hPen
     
@@ -493,7 +611,7 @@ UI_DrawHUD:
     mov [rsp + 48], rax         ; Save old font in stack slot
     
     mov rcx, [g_RendererState + RendererState.hdc_back]
-    mov edx, COLOR_TEXT
+    mov edx, [g_ColorText]
     call SetTextColor
     
     mov rcx, [g_RendererState + RendererState.hdc_back]
@@ -611,3 +729,237 @@ UI_DrawHUD:
     pop rbx
     pop rbp
     ret
+
+; -----------------------------------------------------------------------------
+; Procedure:
+;     UI_DrawAbout
+;
+; Description:
+;     Renders the About Screen containing developer information and license.
+;
+; Parameters:
+;     None
+;
+; Returns:
+;     None
+;
+; Clobbers:
+;     RAX, RCX, RDX, R8, R9, R10, R11
+; -----------------------------------------------------------------------------
+UI_DrawAbout:
+    push rbp
+    mov rbp, rsp
+    push rbx                    ; Save non-volatiles
+    push rdi
+    push rsi
+    ; Stack alignment: 4 pushes (rbp+rbx+rdi+rsi) = 32 bytes + 8 ret = 40 bytes
+    ; sub rsp must add to make total divisible by 16: 40 + 40 = 80 → 80%16 = 0 ✓
+    sub rsp, 40
+    
+    call Renderer_Clear
+    
+    ; About Screen Title
+    mov ecx, 110                ; Y
+    lea rdx, [g_StrAboutTitle]
+    mov r8, [g_hFontTitle]
+    mov r9d, [g_ColorAccent]
+    call UI_DrawTextCentered
+    
+    ; Format Version: Version: [g_ConfigVersion]
+    lea rdi, [g_HighScoreBuffer] ; Use high score buffer as temporary format workspace
+    mov rbx, rdi
+    
+    ; Copy "Version: " (9 bytes)
+    mov dword [rdi], "Vers"
+    mov dword [rdi+4], "ion:"
+    mov byte [rdi+8], " "
+    add rdi, 9
+    
+    ; Copy version string
+    lea rsi, [g_ConfigVersion]
+.copy_ver:
+    lodsb
+    stosb
+    test al, al
+    jnz .copy_ver
+    
+    ; Draw Version
+    mov ecx, 160                ; Y
+    mov rdx, rbx                ; Formatted string
+    mov r8, [g_hFontNormal]
+    mov r9d, [g_ColorText]
+    call UI_DrawTextCentered
+    
+    ; Developer Name
+    mov ecx, 210                ; Y
+    lea rdx, [g_StrAboutAuthor]
+    mov r8, [g_hFontNormal]
+    mov r9d, [g_ColorText]
+    call UI_DrawTextCentered
+    
+    ; GitHub Project URL
+    mov ecx, 260                ; Y
+    lea rdx, [g_StrAboutGithub]
+    mov r8, [g_hFontNormal]
+    mov r9d, [g_ColorText]
+    call UI_DrawTextCentered
+    
+    ; Website URL
+    mov ecx, 310                ; Y
+    lea rdx, [g_StrAboutWebsite]
+    mov r8, [g_hFontNormal]
+    mov r9d, [g_ColorText]
+    call UI_DrawTextCentered
+    
+    ; License details
+    mov ecx, 360                ; Y
+    lea rdx, [g_StrAboutLicense]
+    mov r8, [g_hFontNormal]
+    mov r9d, [g_ColorText]
+    call UI_DrawTextCentered
+    
+    ; Copyright details
+    mov ecx, 410                ; Y
+    lea rdx, [g_StrAboutCopyright]
+    mov r8, [g_hFontNormal]
+    mov r9d, [g_ColorText]
+    call UI_DrawTextCentered
+    
+    ; Exit instructions
+    mov ecx, 480                ; Y
+    lea rdx, [g_StrAboutBack]
+    mov r8, [g_hFontNormal]
+    mov r9d, COLOR_SNAKE_HEAD
+    call UI_DrawTextCentered
+    
+    add rsp, 40                 ; Match sub rsp, 40 above
+    pop rsi
+    pop rdi
+    pop rbx
+    pop rbp
+    ret
+
+; =============================================================================
+; Procedure:
+;     UI_DrawSettings
+;
+; Description:
+;     Renders the full-screen Settings overlay. Shows current state of:
+;       Row 0 - Sound       (ON / OFF  from g_ConfigEnableSound)
+;       Row 1 - Wrap Screen (ON / OFF  from g_ConfigWrapScreen)
+;       Row 2 - Theme       (DARK / LIGHT / SYSTEM from g_ConfigThemeName)
+;       Row 3 - Back to Menu
+;     The selected row is drawn with g_ColorAccent; others with g_ColorText.
+;
+; Stack alignment:
+;     push rbp+rbx+rdi+rsi = 32  |  sub rsp, 40  |  ret = 8  |  Total = 80
+;     80 % 16 = 0  ✓
+; =============================================================================
+UI_DrawSettings:
+    push rbp
+    mov rbp, rsp
+    push rbx
+    push rdi
+    push rsi
+    sub rsp, 40
+
+    call Renderer_Clear
+
+    ; ---- Title ---------------------------------------------------------------
+    mov ecx, 110
+    lea rdx, [g_StrSettingsTitle]
+    mov r8, [g_hFontTitle]
+    mov r9d, [g_ColorAccent]
+    call UI_DrawTextCentered
+
+    ; =========================================================================
+    ; Row 0 - Sound  (g_ConfigEnableSound: 0=off, 1=on)
+    ; =========================================================================
+    mov ecx, SETT_Y_SOUND       ; Y = 200
+    cmp dword [g_ConfigEnableSound], 0
+    je .sett_sound_off
+    lea rdx, [g_StrSoundOn]
+    jmp .sett_sound_color
+.sett_sound_off:
+    lea rdx, [g_StrSoundOff]
+.sett_sound_color:
+    mov r8, [g_hFontNormal]
+    mov r9d, [g_ColorText]
+    cmp dword [g_SettingsSelection], 0
+    jne .draw_sett_sound
+    mov r9d, [g_ColorAccent]
+.draw_sett_sound:
+    call UI_DrawTextCentered
+
+    ; =========================================================================
+    ; Row 1 - Wrap Screen  (g_ConfigWrapScreen: 0=off, 1=on)
+    ; =========================================================================
+    mov ecx, SETT_Y_WRAP        ; Y = 255
+    cmp dword [g_ConfigWrapScreen], 0
+    je .sett_wrap_off
+    lea rdx, [g_StrWrapOn]
+    jmp .sett_wrap_color
+.sett_wrap_off:
+    lea rdx, [g_StrWrapOff]
+.sett_wrap_color:
+    mov r8, [g_hFontNormal]
+    mov r9d, [g_ColorText]
+    cmp dword [g_SettingsSelection], 1
+    jne .draw_sett_wrap
+    mov r9d, [g_ColorAccent]
+.draw_sett_wrap:
+    call UI_DrawTextCentered
+
+    ; =========================================================================
+    ; Row 2 - Theme  (check first byte of g_ConfigThemeName)
+    ; 'd'=dark, 'l'=light, anything else=system/auto
+    ; =========================================================================
+    mov ecx, SETT_Y_THEME       ; Y = 310
+    movzx eax, byte [g_ConfigThemeName]
+    cmp al, 'l'
+    je .sett_theme_light
+    cmp al, 'd'
+    je .sett_theme_dark
+    lea rdx, [g_StrThemeSystem] ; default: system/auto
+    jmp .sett_theme_color
+.sett_theme_dark:
+    lea rdx, [g_StrThemeDark]
+    jmp .sett_theme_color
+.sett_theme_light:
+    lea rdx, [g_StrThemeLight]
+.sett_theme_color:
+    mov r8, [g_hFontNormal]
+    mov r9d, [g_ColorText]
+    cmp dword [g_SettingsSelection], 2
+    jne .draw_sett_theme
+    mov r9d, [g_ColorAccent]
+.draw_sett_theme:
+    call UI_DrawTextCentered
+
+    ; =========================================================================
+    ; Row 3 - Back to Menu
+    ; =========================================================================
+    mov ecx, SETT_Y_BACK        ; Y = 395
+    lea rdx, [g_StrSettingsBack]
+    mov r8, [g_hFontNormal]
+    mov r9d, [g_ColorText]
+    cmp dword [g_SettingsSelection], 3
+    jne .draw_sett_back
+    mov r9d, [g_ColorAccent]
+.draw_sett_back:
+    call UI_DrawTextCentered
+
+    ; ---- Help text at bottom ------------------------------------------------
+    mov ecx, 530
+    lea rdx, [g_StrSettingsHelp]
+    mov r8, [g_hFontNormal]
+    mov r9d, [g_ColorText]
+    call UI_DrawTextCentered
+
+    add rsp, 40
+    pop rsi
+    pop rdi
+    pop rbx
+    pop rbp
+    ret
+

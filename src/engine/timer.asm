@@ -60,8 +60,21 @@ Timer_Init:
     lea rax, [g_TimerState]
     mov qword [rax + TimerState.accumulator], 0
     
-    ; Default speed (Medium: 12 TPS)
+    ; Set initial speed based on loaded difficulty
+    mov eax, [g_GameState + GameState.difficulty]
+    cmp eax, DIFF_EASY
+    je .speed_easy
+    cmp eax, DIFF_HARD
+    je .speed_hard
+    ; Default to Medium (12 TPS)
     mov ecx, 12
+    jmp .apply_speed
+.speed_easy:
+    mov ecx, 8
+    jmp .apply_speed
+.speed_hard:
+    mov ecx, 18
+.apply_speed:
     call Timer_SetSpeed
 
     mov rsp, rbp
