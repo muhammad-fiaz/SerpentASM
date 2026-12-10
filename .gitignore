@@ -14,3 +14,5 @@ logs/
 *.pdb
 *.ilk
 *.obj
+config.bat
+node_modules
